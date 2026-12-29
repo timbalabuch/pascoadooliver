@@ -8,8 +8,18 @@ Versão do jogo para consoles portáteis com ArkOS (testada no R36S), feita em
 | Botão | Ação |
 |---|---|
 | A (ou B, X, Y, seta para cima) | Pular / começar / jogar de novo |
+| A no ar | Pulo duplo (uma vez por pulo) |
 | START | Pausar e continuar |
 | SELECT + START | Sair |
+
+## O que tem a mais que a versão web
+
+- Pulo duplo; os ovos ficam acima da cabeça (não dá para pegar só andando) e alguns só com pulo duplo.
+- Ovo dourado (10% dos ovos) vale 3.
+- Os ovos aceleram um pouco a cada ovo pego.
+- Recorde de tempo guardado no console.
+- Cenário andando (morros, árvores, grama), sombra, ovos balançando, estrelinhas e "+1",
+  poeira ao pousar, confete na vitória.
 
 ## Instalar
 
@@ -27,5 +37,9 @@ O jogo aparece em **Ports** depois de reiniciar o menu.
 - `jogo/regras.lua`: regras (pulo, ovos, pontos, tempo), sem LÖVE.
 - `jogo/main.lua`: desenho, sons e controles.
 - `jogo/controle.lua`: lê o mapa de botões do EmulationStation.
-- Testes: `lua tests/regras_spec.lua`
+- `jogo/efeitos.lua`: partículas (estrelinhas, "+1", poeira, confete), sem LÖVE.
+- Testes: `lua tests/regras_spec.lua && lua tests/efeitos_spec.lua`
 - No console, com teclas simuladas e foto da tela: `./testar.sh <nome> "a,espera,a"`
+  (`FIM=21.4 ./testar.sh ...` termina a partida sozinha, para ver a tela de vitória).
+- O LuaJIT fica desligado (`jit.off()`): com ele, o LÖVE do ArkOS quebrava com
+  "Segmentation fault" em 2 de cada 3 partidas longas no R36S.

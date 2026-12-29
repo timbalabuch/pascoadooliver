@@ -10,9 +10,18 @@ Regras.OVO = {w = 38, h = 48}
 Regras.VELOCIDADE = 220                   -- px/s dos ovos para a esquerda
 Regras.INTERVALO = 1.8                    -- s entre tentativas de criar ovo
 Regras.ESPACO_MIN = 0.30                  -- distância mínima entre ovos (fração da largura)
-Regras.ALTURA_MIN, Regras.ALTURA_MAX = 0.05, 0.30 -- altura do ovo (fração do céu)
-Regras.ALTURA_PULO = 190
+Regras.ALTURA_PULO = 190                  -- pulo simples: sobe 190 px e volta em 1,1 s
 Regras.DURACAO_PULO = 1.1
+Regras.EXTRA_DUPLO = 120                  -- o pulo duplo sobe mais 120 px a partir de onde está
+Regras.GRAVIDADE = 8 * Regras.ALTURA_PULO / Regras.DURACAO_PULO ^ 2
+Regras.IMPULSO = 4 * Regras.ALTURA_PULO / Regras.DURACAO_PULO
+Regras.IMPULSO_DUPLO = math.sqrt(2 * Regras.GRAVIDADE * Regras.EXTRA_DUPLO)
+-- Alturas dos ovos (px acima do chão): todos acima da cabeça (ninguém pega só andando).
+Regras.OVO_NORMAL = {115, 280}            -- alcança com o pulo simples
+Regras.OVO_ALTO = {300, 330}              -- só com o pulo duplo
+Regras.CHANCE_DOURADO, Regras.CHANCE_ALTO = 0.10, 0.25
+Regras.VALOR_DOURADO = 3
+Regras.ACELERA = 0.04                     -- +4% de velocidade a cada ovo
 Regras.META = 10
 Regras.MARGEM = 5                         -- folga na colisão
 Regras.PASSO_ANDAR = 0.2                  -- s por quadro da caminhada
@@ -27,7 +36,7 @@ end
 function Regras:zerar()
   self.pontos, self.tempo, self.tempo_final = 0, 0, nil
   self.ovos = {}
-  self.altura, self.no_ar, self.t_pulo = 0, false, 0
+  self.altura, self.vy, self.no_ar, self.duplo_usado = 0, 0, false, false
   self.prox_ovo = Regras.INTERVALO
   self.anim = 0
 end
@@ -42,10 +51,28 @@ function Regras:pausar()
   elseif self.fase == "pausado" then self.fase = "jogando" end
 end
 
+-- Devolve "pulo", "duplo" (no ar, uma vez por pulo) ou false.
 function Regras:pular()
-  if self.fase ~= "jogando" or self.no_ar then return false end
-  self.no_ar, self.t_pulo = true, 0
-  return true
+  if self.fase ~= "jogando" then return false end
+  if not self.no_ar then
+    self.no_ar, self.duplo_usado, self.vy = true, false, Regras.IMPULSO
+    return "pulo"
+  elseif not self.duplo_usado then
+    self.duplo_usado, self.vy = true, Regras.IMPULSO_DUPLO
+    return "duplo"
+  end
+  return false
+end
+
+-- Altura mais alta possível: pulo duplo no topo do simples.
+function Regras.altura_maxima() return Regras.ALTURA_PULO + Regras.EXTRA_DUPLO end
+
+function Regras:velocidade() return Regras.VELOCIDADE * (1 + Regras.ACELERA * self.pontos) end
+
+-- Menor tempo é o recorde. Devolve o recorde novo e se foi batido.
+function Regras.recorde(anterior, tempo)
+  if not anterior or tempo < anterior then return tempo, true end
+  return anterior, false
 end
 
 -- 1 ou 2 andando, "pulo" no ar.
@@ -62,12 +89,11 @@ end
 function Regras:criar_ovo()
   local ultimo = self.ovos[#self.ovos]
   if ultimo and ultimo.x > Regras.W - Regras.W * Regras.ESPACO_MIN then return end
-  local ceu = Regras.H - Regras.CHAO
-  local min, max = ceu * Regras.ALTURA_MIN, ceu * Regras.ALTURA_MAX
-  self.ovos[#self.ovos + 1] = {
-    x = Regras.W + self.aleatorio() * Regras.W * 0.1,
-    altura = min + self.aleatorio() * (max - min),
-  }
+  local x = Regras.W + self.aleatorio() * Regras.W * 0.1
+  local r = self.aleatorio()
+  local tipo = r < Regras.CHANCE_DOURADO and "dourado" or r < Regras.CHANCE_DOURADO + Regras.CHANCE_ALTO and "alto" or "normal"
+  local faixa = tipo == "alto" and Regras.OVO_ALTO or Regras.OVO_NORMAL
+  self.ovos[#self.ovos + 1] = {x = x, tipo = tipo, altura = faixa[1] + self.aleatorio() * (faixa[2] - faixa[1])}
 end
 
 -- Avança o jogo; devolve a lista de acontecimentos ("coletou", "venceu").
@@ -77,12 +103,12 @@ function Regras:atualizar(dt)
   self.tempo = self.tempo + dt
 
   if self.no_ar then
-    self.t_pulo = self.t_pulo + dt
-    local f = self.t_pulo / Regras.DURACAO_PULO
-    if f >= 1 then
-      self.no_ar, self.altura, self.anim = false, 0, 0
-    else
-      self.altura = 4 * Regras.ALTURA_PULO * f * (1 - f)
+    -- gravidade constante (conta exata, não depende do tamanho do passo)
+    self.altura = self.altura + self.vy * dt - Regras.GRAVIDADE * dt * dt / 2
+    self.vy = self.vy - Regras.GRAVIDADE * dt
+    if self.altura <= 0 then
+      self.no_ar, self.altura, self.vy, self.anim = false, 0, 0, 0
+      ev[#ev + 1] = "pousou"
     end
   else
     self.anim = self.anim + dt
@@ -97,11 +123,13 @@ function Regras:atualizar(dt)
   local P, O = Regras.PERSONAGEM, Regras.OVO
   for i = #self.ovos, 1, -1 do
     local o = self.ovos[i]
-    o.x = o.x - Regras.VELOCIDADE * dt
+    o.x = o.x - self:velocidade() * dt
     if encosta(P.x, self.altura, P.w, P.h, o.x, o.altura, O.w, O.h) then
       table.remove(self.ovos, i)
-      self.pontos = self.pontos + 1
-      ev[#ev + 1] = "coletou"
+      local dourado = o.tipo == "dourado"
+      self.pontos = math.min(Regras.META, self.pontos + (dourado and Regras.VALOR_DOURADO or 1))
+      ev[#ev + 1] = dourado and "dourado" or "coletou"
+      self.ultimo = o -- onde foi pego (para as estrelinhas)
       if self.pontos >= Regras.META then
         self.fase, self.tempo_final = "fim", self.tempo
         ev[#ev + 1] = "venceu"

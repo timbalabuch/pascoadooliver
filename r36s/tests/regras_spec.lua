@@ -21,11 +21,10 @@ teste("na tela inicial não pula", function() igual(Regras.novo(fixo(0)):pular()
 
 teste("pulo sobe até ~190 px na metade e volta ao chão em 1,1 s", function()
   local j = Regras.novo(fixo(0)); j:comecar()
-  igual(j:pular(), true)
+  igual(j:pular(), "pulo")
   passar(j, 0.55); perto(j.altura, Regras.ALTURA_PULO, 4, "no topo")
-  igual(j:pular(), false, "no ar não pula de novo")
   passar(j, 0.56); igual(j.altura, 0, "no chão"); igual(j.no_ar, false)
-  igual(j:pular(), true, "no chão pula de novo")
+  igual(j:pular(), "pulo", "no chão pula de novo")
 end)
 
 teste("primeiro ovo aparece em 1,8 s, à direita da tela, e anda para a esquerda", function()
@@ -36,10 +35,59 @@ teste("primeiro ovo aparece em 1,8 s, à direita da tela, e anda para a esquerda
   passar(j, 1); perto(j.ovos[1].x, x - Regras.VELOCIDADE, 3)
 end)
 
-teste("altura do ovo fica entre 5% e 30% do céu", function()
-  local ceu = Regras.H - Regras.CHAO
-  local j0 = Regras.novo(fixo(0)); j0:comecar(); passar(j0, 1.81); perto(j0.ovos[1].altura, ceu * 0.05, 1)
-  local j1 = Regras.novo(fixo(0.999)); j1:comecar(); passar(j1, 1.81); perto(j1.ovos[1].altura, ceu * 0.30, 1)
+teste("pulo duplo: no ar, A de novo sobe mais; um terceiro não", function()
+  local j = Regras.novo(fixo(0)); j:comecar(); j:pular(); passar(j, 0.55)
+  igual(j:pular(), "duplo"); igual(j:pular(), false, "só um pulo duplo")
+  passar(j, 0.45); assert(j.altura > Regras.ALTURA_PULO + 80, "subiu além do pulo simples: " .. j.altura)
+  passar(j, 3); igual(j.altura, 0); igual(j:pular(), "pulo", "no chão recarrega o duplo")
+end)
+
+teste("pousar avisa (para a poeira)", function()
+  local j = Regras.novo(fixo(0)); j:comecar(); j:pular(); local ev = passar(j, 1.2); assert(tem(ev, "pousou"))
+end)
+
+-- Ovos: nenhum dá para pegar só andando; os altos pedem pulo duplo.
+local P, O = Regras.PERSONAGEM, Regras.OVO
+local function ovo_com(r_tipo, r_altura)
+  local seq, i = {0, r_tipo, r_altura}, 0 -- x, tipo, altura
+  local j = Regras.novo(function() i = i + 1; return seq[(i - 1) % 3 + 1] end)
+  j:comecar(); passar(j, 1.81); return j.ovos[1]
+end
+teste("ovo normal fica acima da cabeça, ao alcance do pulo simples", function()
+  local baixo, alto = ovo_com(0.9, 0), ovo_com(0.9, 0.999)
+  igual(baixo.tipo, "normal")
+  assert(baixo.altura > P.h, "acima da cabeça: " .. baixo.altura)
+  assert(alto.altura + Regras.MARGEM < Regras.ALTURA_PULO + P.h, "pulo simples alcança: " .. alto.altura)
+end)
+teste("ovo alto só com pulo duplo", function()
+  local o = ovo_com(0.2, 0)
+  igual(o.tipo, "alto"); assert(o.altura + Regras.MARGEM > Regras.ALTURA_PULO + P.h, "fora do pulo simples: " .. o.altura)
+  local alto = ovo_com(0.2, 0.999)
+  assert(alto.altura + O.h <= Regras.H - Regras.CHAO - 50, "abaixo do placar")
+  assert(alto.altura + Regras.MARGEM < Regras.altura_maxima() + P.h, "pulo duplo alcança")
+end)
+teste("ovo dourado é raro (10%)", function() igual(ovo_com(0.05, 0.5).tipo, "dourado") end)
+
+teste("ovo dourado vale 3 e avisa", function()
+  local j = Regras.novo(fixo(0)); j:comecar()
+  j.ovos[1] = {x = P.x, altura = 20, tipo = "dourado"}
+  local ev = passar(j, 0.01); igual(j.pontos, 3); assert(tem(ev, "dourado"))
+end)
+teste("placar não passa da meta", function()
+  local j = Regras.novo(fixo(0)); j:comecar(); j.pontos = 9
+  j.ovos[1] = {x = P.x, altura = 20, tipo = "dourado"}; passar(j, 0.01); igual(j.pontos, Regras.META); igual(j.fase, "fim")
+end)
+
+teste("ovos ficam mais rápidos conforme o placar sobe", function()
+  local j = Regras.novo(fixo(0)); j:comecar()
+  local v0 = j:velocidade(); j.pontos = 9
+  assert(j:velocidade() > v0 * 1.3, "mais rápido"); assert(j:velocidade() < v0 * 1.5, "mas não demais")
+end)
+
+teste("recorde: primeiro tempo vira recorde; menor tempo bate", function()
+  local r, bateu = Regras.recorde(nil, 20.0); igual(r, 20.0); igual(bateu, true)
+  r, bateu = Regras.recorde(18.0, 20.0); igual(r, 18.0); igual(bateu, false)
+  r, bateu = Regras.recorde(18.0, 15.5); igual(r, 15.5); igual(bateu, true)
 end)
 
 teste("ovo muito perto do anterior não nasce", function()
@@ -55,7 +103,7 @@ teste("encostar no ovo coleta: ponto, som e ovo some", function()
   igual(j.pontos, 1); igual(#j.ovos, 0); assert(tem(ev, "coletou"))
 end)
 
-teste("ovo alto não é pego andando, mas é pego pulando", function()
+teste("ovo acima da cabeça não é pego andando, mas é pego pulando", function()
   local j = Regras.novo(fixo(0)); j:comecar()
   j.ovos[1] = {x = Regras.PERSONAGEM.x + 600, altura = 125}
   j.ovos[1].x = Regras.PERSONAGEM.x; passar(j, 0.01); igual(j.pontos, 0, "andando")
