@@ -2,7 +2,8 @@
 # Instala no R36S pelo USB Link: jogo + imagens/sons da versão web + atalho na pasta Ports.
 set -e
 AQUI="$(cd "$(dirname "$0")" && pwd)"; RAIZ="$AQUI/.."
-SSH=(ssh -F "$AQUI/../../ssh_config" r36s)
+# Console no SSH: R36S_HOST (padrão "r36s"); R36S_SSH_CONFIG opcional (arquivo de config do ssh).
+SSH=(ssh ${R36S_SSH_CONFIG:+-F "$R36S_SSH_CONFIG"} "${R36S_HOST:-r36s}")
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/pascoadooliver"
 cp "$AQUI"/jogo/*.lua "$TMP/pascoadooliver/"

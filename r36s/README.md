@@ -23,11 +23,15 @@ Versão do jogo para consoles portáteis com ArkOS (testada no R36S), feita em
 
 ## Instalar
 
-Com o console ligado ao computador (USB Link / SSH):
+Com o console acessível por SSH (no ArkOS, por exemplo, ligando o Wi-Fi ou um cabo USB),
+com o usuário `ark` e um nome de host `r36s` configurado no seu `~/.ssh/config`:
 
 ```bash
 ./instalar.sh
 ```
+
+Outro nome ou arquivo de configuração: `R36S_HOST=meu-console R36S_SSH_CONFIG=~/minha_config ./instalar.sh`.
+Precisa do LÖVE 11 em `/opt/love2d` (já vem no ArkOS).
 
 Copia o jogo para `/roms/ports/pascoadooliver` e cria `/roms/ports/Páscoa do Oliver.sh`.
 O jogo aparece em **Ports** depois de reiniciar o menu.
