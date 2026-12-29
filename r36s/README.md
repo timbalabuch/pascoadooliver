@@ -9,13 +9,14 @@ Versão do jogo para consoles portáteis com ArkOS (testada no R36S), feita em
 |---|---|
 | A (ou B, X, Y, seta para cima) | Pular / começar / jogar de novo |
 | A no ar | Pulo duplo (uma vez por pulo) |
+| Segurar a seta para a frente | Correr (tudo anda mais rápido e o menino avança) |
 | START | Pausar e continuar |
 | SELECT + START | Sair |
 
 ## O que tem a mais que a versão web
 
 - Pulo duplo; os ovos ficam acima da cabeça (não dá para pegar só andando) e alguns só com pulo duplo.
-- Ovo dourado (10% dos ovos) vale 3.
+- Ovos em 5 cores; ovo dourado (10% dos ovos), maior e brilhante, vale 3.
 - Os ovos aceleram um pouco a cada ovo pego.
 - Recorde de tempo guardado no console.
 - Cenário andando (morros, árvores, grama), sombra, ovos balançando, estrelinhas e "+1",

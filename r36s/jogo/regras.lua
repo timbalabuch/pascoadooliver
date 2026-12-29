@@ -22,6 +22,12 @@ Regras.OVO_ALTO = {300, 330}              -- só com o pulo duplo
 Regras.CHANCE_DOURADO, Regras.CHANCE_ALTO = 0.10, 0.25
 Regras.VALOR_DOURADO = 3
 Regras.ACELERA = 0.04                     -- +4% de velocidade a cada ovo
+Regras.CORES = {"original", "rosa", "azul", "verde", "roxo"} -- cores dos ovos comuns
+Regras.ESCALA_DOURADO = 1.4               -- o dourado é maior (e mais fácil de pegar)
+-- Correr: segurando a seta para a frente, tudo anda mais rápido e o menino avança na tela.
+Regras.FATOR_CORRIDA = 1.6
+Regras.X_CORRENDO = 130
+Regras.PASSO_CORRENDO = 0.1               -- s por quadro da caminhada, correndo
 Regras.META = 10
 Regras.MARGEM = 5                         -- folga na colisão
 Regras.PASSO_ANDAR = 0.2                  -- s por quadro da caminhada
@@ -39,6 +45,21 @@ function Regras:zerar()
   self.altura, self.vy, self.no_ar, self.duplo_usado = 0, 0, false, false
   self.prox_ovo = Regras.INTERVALO
   self.anim = 0
+  self.x, self.correndo, self.fator = Regras.PERSONAGEM.x, false, 1
+end
+
+function Regras:correr(sim) self.correndo = sim and true or false end
+
+-- Largura e altura do ovo na tela (o dourado é maior; cresce a partir do centro).
+function Regras.tamanho_ovo(o)
+  if o.tipo == "dourado" then return Regras.OVO.w * Regras.ESCALA_DOURADO, Regras.OVO.h * Regras.ESCALA_DOURADO end
+  return Regras.OVO.w, Regras.OVO.h
+end
+
+-- Caixa do ovo: x da esquerda, altura de baixo, largura e altura.
+function Regras.caixa_ovo(o)
+  local w, h = Regras.tamanho_ovo(o)
+  return o.x - (w - Regras.OVO.w) / 2, o.altura - (h - Regras.OVO.h) / 2, w, h
 end
 
 function Regras:comecar()
@@ -67,7 +88,7 @@ end
 -- Altura mais alta possível: pulo duplo no topo do simples.
 function Regras.altura_maxima() return Regras.ALTURA_PULO + Regras.EXTRA_DUPLO end
 
-function Regras:velocidade() return Regras.VELOCIDADE * (1 + Regras.ACELERA * self.pontos) end
+function Regras:velocidade() return Regras.VELOCIDADE * (1 + Regras.ACELERA * self.pontos) * self.fator end
 
 -- Menor tempo é o recorde. Devolve o recorde novo e se foi batido.
 function Regras.recorde(anterior, tempo)
@@ -78,7 +99,8 @@ end
 -- 1 ou 2 andando, "pulo" no ar.
 function Regras:quadro()
   if self.no_ar then return "pulo" end
-  return math.floor(self.anim / Regras.PASSO_ANDAR) % 2 + 1
+  local passo = self.correndo and Regras.PASSO_CORRENDO or Regras.PASSO_ANDAR
+  return math.floor(self.anim / passo) % 2 + 1
 end
 
 local function encosta(ax, ab, aw, ah, bx, bb, bw, bh)
@@ -93,7 +115,9 @@ function Regras:criar_ovo()
   local r = self.aleatorio()
   local tipo = r < Regras.CHANCE_DOURADO and "dourado" or r < Regras.CHANCE_DOURADO + Regras.CHANCE_ALTO and "alto" or "normal"
   local faixa = tipo == "alto" and Regras.OVO_ALTO or Regras.OVO_NORMAL
-  self.ovos[#self.ovos + 1] = {x = x, tipo = tipo, altura = faixa[1] + self.aleatorio() * (faixa[2] - faixa[1])}
+  local ovo = {x = x, tipo = tipo, altura = faixa[1] + self.aleatorio() * (faixa[2] - faixa[1])}
+  if tipo ~= "dourado" then ovo.cor = math.min(#Regras.CORES, math.floor(self.aleatorio() * #Regras.CORES) + 1) end
+  self.ovos[#self.ovos + 1] = ovo
 end
 
 -- Avança o jogo; devolve a lista de acontecimentos ("coletou", "venceu").
@@ -101,6 +125,11 @@ function Regras:atualizar(dt)
   local ev = {}
   if self.fase ~= "jogando" then return ev end
   self.tempo = self.tempo + dt
+  -- correr: velocidade e posição chegam aos poucos no alvo (sem tranco)
+  local alvo_f = self.correndo and Regras.FATOR_CORRIDA or 1
+  local alvo_x = self.correndo and Regras.X_CORRENDO or Regras.PERSONAGEM.x
+  self.fator = alvo_f + (self.fator - alvo_f) * math.exp(-6 * dt)
+  self.x = alvo_x + (self.x - alvo_x) * math.exp(-4 * dt)
 
   if self.no_ar then
     -- gravidade constante (conta exata, não depende do tamanho do passo)
@@ -124,7 +153,8 @@ function Regras:atualizar(dt)
   for i = #self.ovos, 1, -1 do
     local o = self.ovos[i]
     o.x = o.x - self:velocidade() * dt
-    if encosta(P.x, self.altura, P.w, P.h, o.x, o.altura, O.w, O.h) then
+    local ox, ob, ow, oh = Regras.caixa_ovo(o)
+    if encosta(self.x, self.altura, P.w, P.h, ox, ob, ow, oh) then
       table.remove(self.ovos, i)
       local dourado = o.tipo == "dourado"
       self.pontos = math.min(Regras.META, self.pontos + (dourado and Regras.VALOR_DOURADO or 1))
@@ -135,7 +165,7 @@ function Regras:atualizar(dt)
         ev[#ev + 1] = "venceu"
         return ev
       end
-    elseif o.x < -O.w then
+    elseif ox + ow < 0 then
       table.remove(self.ovos, i)
     end
   end

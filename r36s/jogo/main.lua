@@ -16,6 +16,7 @@ local apertados = {}          -- botões seguros agora (para SELECT + START)
 local t = 0                   -- relógio da tela (animações)
 local rolagem = 0             -- quanto o cenário já andou (px)
 local pulso = 0               -- placar "pula" ao pegar ovo
+local poeira_t = 0            -- poeirinha enquanto corre
 local fim_em = 0              -- quando terminou (para não pular o "Parabéns" sem querer)
 local recorde, bateu = nil, false
 local nuvens = {
@@ -36,6 +37,46 @@ local function ler_recorde()
   return s and tonumber(s) or nil
 end
 
+-- Muda a cor do ovo girando o matiz (mantém desenho e brilho). Feito uma vez, ao abrir.
+local MATIZ = {original = {0, 1, 1}, rosa = {0.85, 1.15, 1.35}, azul = {0.52, 1.1, 1.4},
+               verde = {0.24, 1.1, 1.3}, roxo = {0.7, 1.0, 1.35}} -- giro, saturação, brilho
+local SHADER_MATIZ = [[
+extern number giro; extern number sat; extern number brilho;
+vec3 hsv(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1.0e-10)), d / (q.x + 1.0e-10), q.x);
+}
+vec3 rgb(vec3 c) {
+  vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+  return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+}
+vec4 effect(vec4 cor, Image tex, vec2 tc, vec2 sc) {
+  vec4 t = Texel(tex, tc);
+  vec3 h = hsv(t.rgb);
+  h.x = fract(h.x + giro); h.y = clamp(h.y * sat, 0.0, 1.0); h.z = clamp(h.z * brilho, 0.0, 1.0);
+  return vec4(rgb(h), t.a) * cor;
+}]]
+local function pintar_ovos()
+  local base = img["ovo-pascoa"]
+  local sh = love.graphics.newShader(SHADER_MATIZ)
+  local prontos = {}
+  for i, nome in ipairs(Regras.CORES) do
+    local m = MATIZ[nome]
+    local c = love.graphics.newCanvas(base:getWidth(), base:getHeight(), {mipmaps = "auto"})
+    c:setFilter("linear", "linear"); c:setMipmapFilter("linear")
+    love.graphics.setCanvas(c); love.graphics.clear(0, 0, 0, 0)
+    sh:send("giro", m[1]); sh:send("sat", m[2]); sh:send("brilho", m[3])
+    love.graphics.setShader(sh); love.graphics.setColor(1, 1, 1); love.graphics.setBlendMode("alpha", "premultiplied")
+    love.graphics.draw(base, 0, 0)
+    love.graphics.setShader(); love.graphics.setBlendMode("alpha"); love.graphics.setCanvas()
+    prontos[i] = c
+  end
+  return prontos
+end
+
 function love.load()
   love.mouse.setVisible(false)
   for _, n in ipairs({"menino-anda-1", "menino-anda-2", "menino-pula", "ovo-pascoa", "nuvem", "logo-grande", "logo-pequeno"}) do
@@ -54,6 +95,7 @@ function love.load()
     {0, 0, 0, 0, CEU_ALTO[1], CEU_ALTO[2], CEU_ALTO[3], 1}, {W, 0, 0, 0, CEU_ALTO[1], CEU_ALTO[2], CEU_ALTO[3], 1},
     {W, CHAO_Y, 0, 0, CEU_BAIXO[1], CEU_BAIXO[2], CEU_BAIXO[3], 1}, {0, CHAO_Y, 0, 0, CEU_BAIXO[1], CEU_BAIXO[2], CEU_BAIXO[3], 1},
   }, "fan", "static")
+  img.ovos = pintar_ovos()
   controle.carregar()
   jogo, fx = Regras.novo(), Efeitos.novo()
   recorde = ler_recorde()
@@ -63,7 +105,7 @@ end
 local function tocar(s) s:stop(); s:play() end
 
 local P = Regras.PERSONAGEM
-local function pe_x() return P.x + P.w / 2 end
+local function pe_x() return jogo.x + P.w / 2 end
 
 local function comecar() jogo:comecar(); fx:limpar(); bateu = false end
 
@@ -94,7 +136,7 @@ local function apertar(b) if b then apertados[b] = true; acao(b) end end
 local function soltar(b) if b then apertados[b] = nil end end
 function love.joystickpressed(_, i) apertar(controle.botao(i)) end
 function love.joystickreleased(_, i) soltar(controle.botao(i)) end
-local TECLAS = {space = "a", up = "up", ["return"] = "start", escape = "select", z = "a", x = "b"}
+local TECLAS = {space = "a", up = "up", right = "right", ["return"] = "start", escape = "select", z = "a", x = "b"}
 function love.keypressed(k) if k == "escape" then love.event.quit() end apertar(TECLAS[k]) end
 function love.keyreleased(k) soltar(TECLAS[k]) end
 
@@ -112,6 +154,11 @@ function love.update(dt)
   if f ~= "pausado" then
     for _, n in ipairs(nuvens) do n.t = (n.t + dt) % n.dur end
     fx:atualizar(dt)
+  end
+  jogo:correr(f == "jogando" and apertados.right)
+  if f == "jogando" and jogo.correndo and not jogo.no_ar then
+    poeira_t = (poeira_t or 0) + dt
+    if poeira_t > 0.15 then poeira_t = 0; fx:poeira(jogo.x + 8, CHAO_Y) end
   end
   if f == "jogando" then rolagem = rolagem + jogo:velocidade() * dt
   elseif f == "inicio" then rolagem = rolagem + 60 * dt end
@@ -209,25 +256,37 @@ local function cenario()
 end
 
 local function ovos()
-  local O = Regras.OVO
   for _, o in ipairs(jogo.ovos) do
+    local bx, bb, w, h = Regras.caixa_ovo(o)
     local bal = math.sin(t * 3 + o.x * 0.02) * 4 -- balança devagar
-    local x, y = o.x, CHAO_Y - o.altura - O.h + bal
+    local x, y = bx, CHAO_Y - bb - h + bal
     if o.tipo == "dourado" then
-      local brilho = 0.55 + 0.25 * math.sin(t * 6)
-      local cx, cy = x + O.w / 2, y + O.h / 2
-      love.graphics.setColor(OURO[1], OURO[2], OURO[3], brilho * 0.45)
-      love.graphics.circle("fill", cx, cy, O.w * 1.05)
-      love.graphics.setColor(1, 0.95, 0.5, brilho)
-      love.graphics.circle("fill", cx, cy, O.w * 0.7)
-      caber(img["ovo-pascoa"], x, y, O.w, O.h)
-      love.graphics.setBlendMode("add") -- banho de ouro por cima do ovo
-      caber(img["ovo-pascoa"], x, y, O.w, O.h, 1, {0.75, 0.55, 0.05})
+      local cx, cy = x + w / 2, y + h / 2
+      local p = 0.5 + 0.5 * math.sin(t * 6)
+      -- raios girando atrás
+      love.graphics.setColor(1, 0.9, 0.35, 0.35 + 0.15 * p)
+      for k = 0, 7 do
+        local a = t * 1.2 + k * math.pi / 4
+        love.graphics.polygon("fill", cx, cy, cx + math.cos(a - 0.12) * w * 1.25, cy + math.sin(a - 0.12) * w * 1.25,
+                              cx + math.cos(a + 0.12) * w * 1.25, cy + math.sin(a + 0.12) * w * 1.25)
+      end
+      -- halo pulsando
+      love.graphics.setColor(OURO[1], OURO[2], OURO[3], 0.35 + 0.2 * p)
+      love.graphics.circle("fill", cx, cy, w * (0.85 + 0.08 * p))
+      love.graphics.setColor(1, 0.97, 0.6, 0.6 + 0.3 * p)
+      love.graphics.circle("fill", cx, cy, w * 0.6)
+      caber(img["ovo-pascoa"], x, y, w, h)
+      love.graphics.setBlendMode("add") -- banho de ouro
+      caber(img["ovo-pascoa"], x, y, w, h, 1, {0.8, 0.6, 0.05})
       love.graphics.setBlendMode("alpha")
-      love.graphics.setColor(1, 1, 1, 0.5 + 0.5 * math.sin(t * 8))
-      estrela(x + O.w - 4, y + 6, 6, t * 2)
+      -- três estrelinhas rodando em volta
+      for k = 0, 2 do
+        local a = t * 2.5 + k * math.pi * 2 / 3
+        love.graphics.setColor(1, 1, 1, 0.6 + 0.4 * math.sin(t * 9 + k))
+        estrela(cx + math.cos(a) * w * 0.85, cy + math.sin(a) * h * 0.65, 5 + 2 * p, t * 3)
+      end
     else
-      caber(img["ovo-pascoa"], x, y, O.w, O.h)
+      caber(img.ovos[o.cor or 1], x, y, w, h)
     end
   end
 end
@@ -240,7 +299,15 @@ local function menino()
   local q = jogo:quadro()
   local im = q == "pulo" and img["menino-pula"] or img["menino-anda-" .. q]
   if jogo.fase == "inicio" then im = img["menino-anda-" .. (math.floor(t / 0.3) % 2 + 1)] end
-  caber(im, P.x, CHAO_Y - jogo.altura - P.h, P.w, P.h)
+  if jogo.correndo and jogo.fase == "jogando" then -- risquinhos de velocidade atrás
+    love.graphics.setColor(1, 1, 1, 0.55)
+    for k = 0, 2 do
+      local ly = CHAO_Y - jogo.altura - P.h * (0.3 + k * 0.22)
+      local lx = jogo.x - 14 - ((t * 400 + k * 23) % 30)
+      love.graphics.rectangle("fill", lx - 22, ly, 22, 3, 1, 1)
+    end
+  end
+  caber(im, jogo.x, CHAO_Y - jogo.altura - P.h, P.w, P.h)
 end
 
 local function efeitos()
@@ -309,9 +376,9 @@ function love.draw()
     love.graphics.setColor(1, 1, 1); love.graphics.setFont(fonte.grande)
     love.graphics.printf("Pegue 10 Ovos de Páscoa!", 0, 280, W, "center")
     love.graphics.setFont(fonte.pequena); love.graphics.setColor(1, 1, 1, 0.85)
-    love.graphics.printf("A pula.  No ar, A de novo: pulo duplo!", 0, 322, W, "center")
+    love.graphics.printf("A pula.  No ar, A de novo: pulo duplo!\nSegure a seta para a frente para correr.", 0, 314, W, "center")
     if recorde then
-      love.graphics.setColor(OURO); love.graphics.printf(string.format("Recorde: %.1fs", recorde), 0, 348, W, "center")
+      love.graphics.setColor(OURO); love.graphics.printf(string.format("Recorde: %.1fs", recorde), 0, 360, W, "center")
     end
     botao("Iniciar Jogo", 390)
   elseif f == "fim" then
