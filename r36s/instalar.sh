@@ -6,7 +6,7 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"; RAIZ="$AQUI/.."
 SSH=(ssh ${R36S_SSH_CONFIG:+-F "$R36S_SSH_CONFIG"} "${R36S_HOST:-r36s}")
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/pascoadooliver"
-cp "$AQUI"/jogo/*.lua "$TMP/pascoadooliver/"
+cp "$AQUI"/jogo/*.lua "$AQUI"/jogo/*.ogg "$TMP/pascoadooliver/"
 cp "$RAIZ"/*.png "$RAIZ"/*.mp3 "$TMP/pascoadooliver/"
 cp "$AQUI/Páscoa do Oliver.sh" "$TMP/"
 COPYFILE_DISABLE=1 tar cf - -C "$TMP" . | "${SSH[@]}" 'tar xf - -C /roms/ports --no-same-owner --no-same-permissions 2>/dev/null; chmod +x "/roms/ports/Páscoa do Oliver.sh"; ls /roms/ports/pascoadooliver | wc -l'

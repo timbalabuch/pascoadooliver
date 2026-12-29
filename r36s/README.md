@@ -10,6 +10,7 @@ Versão do jogo para consoles portáteis com ArkOS (testada no R36S), feita em
 | A (ou B, X, Y, seta para cima) | Pular / começar / jogar de novo |
 | A no ar | Pulo duplo (uma vez por pulo) |
 | Segurar a seta para a frente | Correr (tudo anda mais rápido e o menino avança) |
+| Setas na tela inicial/final | Escolher Fácil, Normal ou Difícil |
 | START | Pausar e continuar |
 | SELECT + START | Sair |
 
@@ -17,6 +18,11 @@ Versão do jogo para consoles portáteis com ArkOS (testada no R36S), feita em
 
 - Pulo duplo; os ovos ficam acima da cabeça (não dá para pegar só andando) e alguns só com pulo duplo.
 - Ovos em 5 cores; ovo dourado (10% dos ovos), maior e brilhante, vale 3.
+- Cestinha no placar enche com os ovos pegos, cada um na sua cor.
+- O Coelho da Páscoa passa aos 10 s (e a cada 20 s) soltando uma fileira de ovos.
+- O céu vai de manhã a tarde e noite conforme o placar sobe.
+- Medalha de ouro, prata ou bronze pelo tempo; recorde separado por dificuldade.
+- Música de fundo própria, gerada por `musica/gerar_musica.py` (precisa do ffmpeg).
 - Os ovos aceleram um pouco a cada ovo pego.
 - Recorde de tempo guardado no console.
 - Cenário andando (morros, árvores, grama), sombra, ovos balançando, estrelinhas e "+1",

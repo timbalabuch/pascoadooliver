@@ -188,4 +188,63 @@ teste("pausado ou na tela inicial, correr não muda nada", function()
   local j = Regras.novo(fixo(0)); j:correr(true); passar(j, 1); igual(j.x, P.x)
 end)
 
+-- Cesta: guarda cada ovo pego (com a cor); o dourado entra como dourado
+teste("cesta guarda os ovos pegos com a cor", function()
+  local j = Regras.novo(fixo(0)); j:comecar(); igual(#j.cesta, 0)
+  j.ovos = {{x = P.x, altura = 20, tipo = "normal", cor = 3}}; passar(j, 0.01)
+  igual(#j.cesta, 1); igual(j.cesta[1].cor, 3)
+  j.ovos = {{x = P.x, altura = 20, tipo = "dourado"}}; passar(j, 0.01)
+  igual(#j.cesta, 2); igual(j.cesta[2].tipo, "dourado")
+end)
+teste("recomeçar esvazia a cesta", function()
+  local j = Regras.novo(fixo(0)); j:comecar(); j.cesta = {{cor = 1}}; j:comecar(); igual(#j.cesta, 0) end)
+
+-- Medalhas pelo tempo (cada dificuldade tem seus limites)
+teste("medalha de ouro, prata ou bronze pelo tempo", function()
+  local L = Regras.DIFICULDADES.normal.medalhas
+  igual(Regras.medalha(L.ouro - 0.1, "normal"), "ouro")
+  igual(Regras.medalha(L.ouro + 0.1, "normal"), "prata")
+  igual(Regras.medalha(L.prata + 0.1, "normal"), "bronze")
+  assert(Regras.DIFICULDADES.facil.medalhas.ouro > L.ouro, "no fácil o ouro é mais folgado")
+end)
+
+-- Dificuldade
+teste("começa no normal e troca de dificuldade só na tela inicial", function()
+  local j = Regras.novo(fixo(0)); igual(j.dificuldade, "normal")
+  j:mudar_dificuldade(1); igual(j.dificuldade, "dificil")
+  j:mudar_dificuldade(1); igual(j.dificuldade, "dificil", "para na ponta")
+  j:mudar_dificuldade(-2); igual(j.dificuldade, "facil")
+  j:comecar(); j:mudar_dificuldade(1); igual(j.dificuldade, "facil", "jogando não muda")
+end)
+teste("fácil é mais lento e sem ovos altos; difícil é mais rápido", function()
+  local f = Regras.novo(fixo(0)); f:mudar_dificuldade(-1); f:comecar()
+  local n = Regras.novo(fixo(0)); n:comecar()
+  local d = Regras.novo(fixo(0)); d:mudar_dificuldade(1); d:comecar()
+  assert(f:velocidade() < n:velocidade() and n:velocidade() < d:velocidade(), "velocidades")
+  local i = 0; local seq = {0, 0.2, 0.5, 0.5}
+  local f2 = Regras.novo(function() i = i + 1; return seq[(i - 1) % 4 + 1] end); f2:mudar_dificuldade(-1); f2:comecar()
+  passar(f2, Regras.DIFICULDADES.facil.intervalo + 0.01); igual(f2.ovos[1].tipo, "normal", "fácil não tem ovo alto")
+end)
+
+-- Coelho da Páscoa: passa de vez em quando e solta uma fileira de ovos
+teste("coelho aparece e solta uma fileira de ovos", function()
+  local j = Regras.novo(fixo(0.5)); j:comecar()
+  passar(j, Regras.COELHO_PRIMEIRO - 0.05); igual(j.coelho, nil)
+  local antes = #j.ovos
+  local ev = passar(j, 0.1)
+  assert(j.coelho, "apareceu"); assert(tem(ev, "coelho"))
+  igual(#j.ovos, antes + Regras.COELHO_OVOS)
+end)
+teste("coelho atravessa a tela e vai embora", function()
+  local j = Regras.novo(fixo(0.5)); j:comecar(); passar(j, Regras.COELHO_PRIMEIRO + 0.1)
+  local x = j.coelho.x; passar(j, 0.5); assert(j.coelho.x < x, "anda para a esquerda")
+  passar(j, 8); igual(j.coelho, nil)
+end)
+
+-- Hora do dia: vai de 0 (manhã) a 1 (noite) com o placar
+teste("hora do dia acompanha o placar", function()
+  local j = Regras.novo(fixo(0)); j:comecar(); igual(j:hora(), 0)
+  j.pontos = 5; perto(j:hora(), 0.5, 0.001); j.pontos = 10; igual(j:hora(), 1)
+end)
+
 print(string.format("%d ok, %d falhas", total - falhas, falhas)); os.exit(falhas == 0 and 0 or 1)
