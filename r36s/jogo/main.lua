@@ -20,6 +20,7 @@ local poeira_t = 0            -- poeirinha enquanto corre
 local fim_em = 0              -- quando terminou (para não pular o "Parabéns" sem querer)
 local recordes, bateu = {}, false   -- recorde por dificuldade
 local medalha = nil
+local foco = "jogar"          -- botão marcado na tela inicial / final / pausa: "jogar" ou "sair"
 local hora_vis = 0                   -- hora do dia mostrada (chega aos poucos na do jogo)
 local estrelas_ceu = {}
 local nuvens = {
@@ -116,7 +117,7 @@ local P = Regras.PERSONAGEM
 local function pe_x() return jogo.x + P.w / 2 end
 
 local function comecar()
-  jogo:comecar(); fx:limpar(); bateu, medalha = false, nil
+  jogo:comecar(); fx:limpar(); bateu, medalha, foco = false, nil, "jogar"
   som.musica:setVolume(0.3); som.musica:play()
 end
 
@@ -127,7 +128,11 @@ local function acao(b)
   local f = jogo.fase
   if f == "fim" and love.timer.getTime() - fim_em < 1.0 then return end
   if f == "inicio" or f == "fim" then
-    if b == "a" or b == "start" or b == "b" then comecar()
+    if b == "down" or b == "up" then
+      local novo = b == "down" and "sair" or "jogar"
+      if novo ~= foco then foco = novo; tocar(som.pulo) end
+    elseif b == "a" and foco == "sair" then love.event.quit()
+    elseif b == "a" or b == "start" or (b == "b" and foco == "jogar") then comecar()
     elseif b == "left" or b == "right" then
       local antes = jogo.dificuldade
       jogo:mudar_dificuldade(b == "left" and -1 or 1)
@@ -136,9 +141,13 @@ local function acao(b)
       end
     end
   elseif f == "pausado" then
-    if b == "start" or b == "a" then jogo:pausar(); som.musica:play() end
+    if b == "down" or b == "up" then
+      local novo = b == "down" and "sair" or "jogar"
+      if novo ~= foco then foco = novo; tocar(som.pulo) end
+    elseif b == "a" and foco == "sair" then love.event.quit()
+    elseif b == "start" or b == "a" or b == "b" then jogo:pausar(); som.musica:play() end
   elseif f == "jogando" then
-    if b == "start" then jogo:pausar(); som.musica:pause()
+    if b == "start" then jogo:pausar(); som.musica:pause(); foco = "jogar"
     elseif b == "a" or b == "b" or b == "up" or b == "x" or b == "y" then
       local r = jogo:pular()
       if r == "pulo" then tocar(som.pulo)
@@ -160,6 +169,7 @@ function love.keyreleased(k) soltar(TECLAS[k]) end
 
 local function venceu()
   fim_em = love.timer.getTime()
+  foco = "jogar"
   local d = jogo.dificuldade
   recordes[d], bateu = Regras.recorde(recordes[d], jogo.tempo_final)
   if bateu then love.filesystem.write("recorde_" .. d .. ".txt", string.format("%.2f", recordes[d])) end
@@ -457,18 +467,24 @@ function texto_sombra(txt, x, y, f, alinhar, largura, escala)
   love.graphics.pop()
 end
 
-local function botao(rotulo, cy)
+-- Botão; o marcado fica verde, "respira" e mostra o A. Os outros ficam apagados.
+local function botao(rotulo, cy, marcado)
+  if marcado == nil then marcado = true end
   love.graphics.setFont(fonte.media)
   local w = fonte.media:getWidth(rotulo) + 90
   local x = (W - w) / 2
-  local s = 1 + 0.03 * math.sin(t * 4) -- respira, chamando para apertar
+  local s = marcado and 1 + 0.03 * math.sin(t * 4) or 1 -- respira, chamando para apertar
   love.graphics.push(); love.graphics.translate(W / 2, cy + 24); love.graphics.scale(s); love.graphics.translate(-W / 2, -cy - 24)
-  love.graphics.setColor(VERDE)
+  love.graphics.setColor(marcado and VERDE or {1, 1, 1, 0.18})
   love.graphics.rectangle("fill", x, cy, w, 48, 8, 8)
-  love.graphics.setColor(1, 1, 1)
-  love.graphics.circle("line", x + 30, cy + 24, 14)
-  love.graphics.printf("A", x + 16, cy + 24 - fonte.media:getHeight() / 2, 28, "center")
-  love.graphics.print(rotulo, x + 56, cy + 24 - fonte.media:getHeight() / 2)
+  love.graphics.setColor(1, 1, 1, marcado and 1 or 0.75)
+  if marcado then
+    love.graphics.circle("line", x + 30, cy + 24, 14)
+    love.graphics.printf("A", x + 16, cy + 24 - fonte.media:getHeight() / 2, 28, "center")
+    love.graphics.print(rotulo, x + 56, cy + 24 - fonte.media:getHeight() / 2)
+  else
+    love.graphics.printf(rotulo, x, cy + 24 - fonte.media:getHeight() / 2, w, "center")
+  end
   love.graphics.pop()
 end
 
@@ -527,12 +543,13 @@ function love.draw()
     love.graphics.printf("Pegue 10 Ovos de Páscoa!", 0, 212, W, "center")
     love.graphics.setFont(fonte.pequena); love.graphics.setColor(1, 1, 1, 0.85)
     love.graphics.printf("A pula.  No ar, A de novo: pulo duplo!\nSegure a seta para a frente para correr.", 0, 252, W, "center")
-    seletor(306)
+    seletor(298)
     if recorde then
       love.graphics.setFont(fonte.pequena); love.graphics.setColor(OURO)
-      love.graphics.printf(string.format("Recorde: %.1fs", recorde), 0, 350, W, "center")
+      love.graphics.printf(string.format("Recorde: %.1fs", recorde), 0, 340, W, "center")
     end
-    botao("Iniciar Jogo", 390)
+    botao("Iniciar Jogo", 364, foco == "jogar")
+    botao("Sair", 418, foco == "sair")
   elseif f == "fim" then
     camada(0.6)
     efeitos()
@@ -554,12 +571,13 @@ function love.draw()
       love.graphics.printf(string.format("Seu recorde: %.1fs", recorde), 0, 200, W, "center")
     end
     seletor(244)
-    botao("Jogar Novamente", 296)
+    botao("Jogar Novamente", 296, foco == "jogar")
+    botao("Sair", 352, foco == "sair")
   elseif f == "pausado" then
     camada(0.55)
     love.graphics.setColor(1, 1, 1); love.graphics.setFont(fonte.grande)
-    love.graphics.printf("Pausado", 0, 180, W, "center")
-    love.graphics.setFont(fonte.pequena)
-    love.graphics.printf("START continua      SELECT + START sai", 0, 240, W, "center")
+    love.graphics.printf("Pausado", 0, 150, W, "center")
+    botao("Continuar", 216, foco == "jogar")
+    botao("Sair", 272, foco == "sair")
   end
 end
